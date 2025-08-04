@@ -1,0 +1,541 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IGCSE Physics 0625 Interactive Quiz</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background: linear-gradient(to bottom right, #1e3a8a, #3b82f6);
+            min-height: 100vh;
+            font-family: 'Arial', sans-serif;
+            color: #1f2937;
+        }
+        .quiz-container {
+            max-width: 800px;
+            margin: 2rem auto;
+            background: white;
+            border-radius: 1rem;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+            padding: 2rem;
+        }
+        .timer {
+            position: fixed;
+            top: 1rem;
+            right: 1rem;
+            background: #ef4444;
+            color: white;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            font-weight: bold;
+        }
+        .question {
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+        }
+        .option {
+            display: block;
+            padding: 0.75rem;
+            margin: 0.5rem 0;
+            background: #f3f4f6;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        .option:hover {
+            background: #d1d5db;
+        }
+        .option.selected {
+            background: #3b82f6;
+            color: white;
+        }
+        .option.disabled {
+            cursor: not-allowed;
+            background: #e5e7eb;
+        }
+        .answer-details {
+            margin-top: 1rem;
+            padding: 1rem;
+            background: #f0f4f8;
+            border-radius: 0.5rem;
+            color: #374151;
+        }
+        .answer-details.correct {
+            border-left: 4px solid #22c55e;
+        }
+        .answer-details.incorrect {
+            border-left: 4px solid #ef4444;
+        }
+        .nav-btn {
+            background: #3b82f6;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: bold;
+            transition: background 0.3s;
+            margin: 0 0.5rem;
+        }
+        .nav-btn:hover {
+            background: #2563eb;
+        }
+        .nav-btn:disabled {
+            background: #d1d5db;
+            cursor: not-allowed;
+        }
+        #submit-answer-btn {
+            background: #10b981;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: bold;
+            transition: background 0.3s;
+            margin-top: 1rem;
+        }
+        #submit-answer-btn:hover {
+            background: #059669;
+        }
+        #submit-answer-btn:disabled {
+            background: #d1d5db;
+            cursor: not-allowed;
+        }
+        #submit-quiz-btn {
+            background: #22c55e;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        #submit-quiz-btn:hover {
+            background: #16a34a;
+        }
+        #info-section {
+            background: #e0f2fe;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div id="quiz-app" class="quiz-container">
+        <!-- Homepage -->
+        <div id="homepage" class="text-center">
+            <h1 class="text-3xl font-bold text-white mb-4">IGCSE Physics 0625 Interactive Quiz</h1>
+            <div id="info-section">
+                <p class="text-lg mb-2"><strong>Welcome to the IGCSE Physics Quiz!</strong></p>
+                <p class="mb-2">This quiz is designed to help you prepare for the Cambridge IGCSE Physics 0625 syllabus (2026–2028). It covers all major topics, including Motion, Forces, Energy, Thermal Physics, Waves, Electricity, Magnetism, Nuclear Physics, and Space Physics.</p>
+                <p class="mb-2"><strong>Features:</strong></p>
+                <ul class="list-disc list-inside text-left mx-auto max-w-md mb-2">
+                    <li>100 questions (Core and Supplement content)</li>
+                    <li>30-minute timer</li>
+                    <li>One question per page with navigation</li>
+                    <li>Randomized question order on each attempt</li>
+                    <li>Answers and explanations shown after submitting each question</li>
+                    <li>Mobile and tablet-friendly</li>
+                </ul>
+                <p class="mb-2"><strong>Instructions:</strong> Enter your name and class, then click "Start Quiz." Answer each question using the input field or multiple-choice options, then click "Submit Answer" to see the correct answer and explanation. Use Next/Previous buttons to navigate. Submit the quiz on the last question within 30 minutes to complete.</p>
+            </div>
+            <div class="mb-4">
+                <input id="student-name" type="text" placeholder="Enter your name" class="p-2 rounded w-full max-w-xs">
+            </div>
+            <div class="mb-4">
+                <input id="student-class" type="text" placeholder="Enter your class" class="p-2 rounded w-full max-w-xs">
+            </div>
+            <button id="start-btn" class="bg-blue-500 text-white px-6 py-2 rounded hover:bg-blue-600">Start Quiz</button>
+        </div>
+        <!-- Quiz Page -->
+        <div id="quiz-page" class="hidden">
+            <div class="timer" id="timer">30:00</div>
+            <h2 class="text-2xl font-bold mb-4">IGCSE Physics Quiz</h2>
+            <p id="student-info" class="mb-4"></p>
+            <div id="question-counter" class="mb-4 font-bold"></div>
+            <div id="question"></div>
+            <div id="navigation" class="flex justify-between mt-4">
+                <button id="prev-btn" class="nav-btn">Previous</button>
+                <button id="next-btn" class="nav-btn">Next</button>
+                <button id="submit-quiz-btn" class="hidden">Submit Quiz</button>
+            </div>
+        </div>
+        <!-- Results Page -->
+        <div id="results-page" class="hidden">
+            <h2 class="text-2xl font-bold mb-4">Quiz Results</h2>
+            <p id="results-info" class="mb-4"></p>
+            <div id="results-details" class="mb-4"></div>
+            <button id="restart-btn" class="bg-blue-500 text-white px-6 py-2 rounded hover:bg-blue-600">Restart Quiz</button>
+        </div>
+    </div>
+
+    <script>
+        const questions = [
+            { id: 1, text: "How do you measure the length of a pencil using a ruler?", type: "short", answer: "Place the ruler alongside the pencil, align the zero mark with one end, and read the length at the other end in cm or mm.", solution: "Use a ruler with mm or cm markings. Ensure the zero mark is aligned with one end of the pencil and read the measurement at the other end accurately.", topic: "Physical Quantities" },
+            { id: 2, text: "How can a measuring cylinder be used to find the volume of an irregular object?", type: "short", answer: "Fill the cylinder with water, record the initial volume, submerge the object, and measure the new volume. The difference is the object's volume.", solution: "Partially fill a measuring cylinder with water and note the volume (V₁). Submerge the object fully and record the new volume (V₂). Volume of object = V₂ - V₁ (in cm³). Ensure no air bubbles are trapped.", topic: "Physical Quantities" },
+            { id: 3, text: "How do you determine the period of oscillation of a pendulum?", type: "short", answer: "Measure the time for multiple swings (e.g., 10), then divide by the number of swings to get the average period.", solution: "Use a stopwatch to time, e.g., 10 swings of the pendulum from one side to the other and back. Divide the total time by 10 to find the period (time for one swing) in seconds.", topic: "Physical Quantities" },
+            { id: 4, text: "What is the difference between a scalar and a vector quantity?", type: "short", answer: "A scalar has only magnitude; a vector has magnitude and direction. E.g., scalar: speed, mass; vector: force, velocity.", solution: "Scalars describe size (e.g., speed = 10 m/s, mass = 5 kg). Vectors include direction (e.g., force = 10 N north, velocity = 5 m/s east).", topic: "Physical Quantities" },
+            { id: 5, text: "Which is a vector quantity?", type: "multiple", options: ["Speed", "Force", "Mass", "Temperature"], answer: "Force", solution: "Force is a vector because it has magnitude and direction (e.g., 10 N downward). Speed, mass, and temperature are scalars with only magnitude.", topic: "Physical Quantities" },
+            { id: 6, text: "Calculate the resultant force of two forces, 10 N and 15 N, at right angles.", type: "calculation", answer: "18.03 N", solution: "Use Pythagoras’ theorem for perpendicular forces: Resultant = √(10² + 15²) = √(100 + 225) = √325 ≈ 18.03 N.", topic: "Physical Quantities" },
+            { id: 7, text: "Why is measuring a distance multiple times useful?", type: "short", answer: "It reduces errors and gives a more accurate average value.", solution: "Multiple measurements account for human error or instrument inaccuracies. The average value minimizes random errors.", topic: "Physical Quantities" },
+            { id: 8, text: "Define speed and write its equation.", type: "short", answer: "Speed is distance traveled per unit time; equation: speed = distance / time.", solution: "Speed measures how fast an object moves, calculated as total distance (m) divided by time taken (s), giving m/s.", topic: "Motion" },
+            { id: 9, text: "A car travels 120 km in 2 hours. Calculate its average speed in km/h.", type: "calculation", answer: "60 km/h", solution: "Average speed = total distance / total time = 120 km / 2 h = 60 km/h.", topic: "Motion" },
+            { id: 10, text: "What is the difference between average speed and instantaneous speed?", type: "short", answer: "Average speed is total distance divided by total time; instantaneous speed is the speed at a specific moment.", solution: "Average speed uses total distance and time (e.g., 100 km in 2 h = 50 km/h). Instantaneous speed is measured at one point, e.g., via a speedometer.", topic: "Motion" },
+            { id: 11, text: "Define density and write its equation.", type: "short", answer: "Density is mass per unit volume; equation: ρ = m / V.", solution: "Density (ρ) measures how compact mass is in a given volume, calculated as mass (kg or g) divided by volume (m³ or cm³), e.g., kg/m³.", topic: "Density" },
+            { id: 12, text: "A block has mass 400 g and volume 200 cm³. Calculate its density in g/cm³.", type: "calculation", answer: "2 g/cm³", solution: "Density = mass / volume = 400 g / 200 cm³ = 2 g/cm³.", topic: "Density" },
+            { id: 13, text: "Why does a wooden block float on water while a metal block sinks?", type: "short", answer: "Wood has lower density than water, so it floats; metal has higher density, so it sinks.", solution: "Water’s density is 1 g/cm³. Wood’s density (e.g., 0.7 g/cm³) is less, so it floats. Metal’s density (e.g., 7.8 g/cm³ for iron) is greater, so it sinks.", topic: "Density" },
+            { id: 14, text: "Describe solid friction.", type: "short", answer: "Solid friction is the force between two surfaces that opposes motion and produces heating.", solution: "Friction occurs when two surfaces slide or attempt to slide, opposing motion and converting kinetic energy to heat (e.g., rubbing hands).", topic: "Forces" },
+            { id: 15, text: "What is the effect of friction (drag) on an object moving through air?", type: "short", answer: "It opposes motion, slowing the object and producing heat.", solution: "Drag is friction in fluids (like air), reducing speed (e.g., a parachute slows descent) and generating heat.", topic: "Forces" },
+            { id: 16, text: "How does air resistance affect a falling object?", type: "short", answer: "It opposes downward motion, reducing acceleration until terminal velocity is reached.", solution: "Air resistance increases with speed, balancing gravity at terminal velocity where the object falls at constant speed.", topic: "Forces" },
+            { id: 17, text: "Define the moment of a force and give an example.", type: "short", answer: "Moment is the turning effect of a force; e.g., turning a spanner on a nut.", solution: "Moment = force × perpendicular distance from pivot. E.g., using a spanner to turn a bolt creates a turning effect.", topic: "Forces" },
+            { id: 18, text: "A force of 20 N is applied 0.5 m from a pivot. Calculate the moment.", type: "calculation", answer: "10 Nm", solution: "Moment = force × distance = 20 N × 0.5 m = 10 Nm.", topic: "Forces" },
+            { id: 19, text: "State the principle of moments for a beam in equilibrium.", type: "short", answer: "The sum of clockwise moments equals the sum of anticlockwise moments about the pivot.", solution: "For equilibrium, total clockwise moments (force × distance) equal total anticlockwise moments, ensuring no rotation.", topic: "Forces" },
+            { id: 20, text: "What is meant by the centre of gravity?", type: "short", answer: "The point where the entire weight of an object appears to act.", solution: "The centre of gravity is the balance point where weight is evenly distributed, e.g., the middle of a uniform ruler.", topic: "Forces" },
+            { id: 21, text: "Describe an experiment to find the centre of gravity of a plane lamina.", type: "short", answer: "Hang the lamina from two points, draw plumb lines, and find their intersection.", solution: "Suspend the lamina from a pin, hang a plumb bob, and draw the line. Repeat from another point. The intersection is the centre of gravity.", topic: "Forces" },
+            { id: 22, text: "How does the centre of gravity affect stability?", type: "short", answer: "A lower centre of gravity increases stability; a higher one reduces it.", solution: "Lower centre of gravity (e.g., in a wide-based object) makes tipping harder, increasing stability.", topic: "Forces" },
+            { id: 23, text: "Apply the principle of moments to a seesaw with a 40 kg child 2 m from the pivot and a 60 kg child 1.5 m from the pivot.", type: "calculation", answer: "Not balanced", solution: "Clockwise moment = 40 × 10 × 2 = 800 Nm; anticlockwise = 60 × 10 × 1.5 = 900 Nm. Not equal, so not balanced.", topic: "Forces" },
+            { id: 24, text: "Define momentum and write its equation.", type: "short", answer: "Momentum is mass × velocity; equation: p = m v.", solution: "Momentum measures motion quantity, calculated as mass (kg) × velocity (m/s), giving kg·m/s.", topic: "Momentum" },
+            { id: 25, text: "Calculate the momentum of a 2 kg object moving at 5 m/s.", type: "calculation", answer: "10 kg·m/s", solution: "p = 2 kg × 5 m/s = 10 kg·m/s.", topic: "Momentum" },
+            { id: 26, text: "What is impulse?", type: "short", answer: "Impulse is force × time; equation: impulse = F × t.", solution: "Impulse is the change in momentum caused by a force acting over time, measured in Ns.", topic: "Momentum" },
+            { id: 27, text: "Calculate the impulse when a 10 N force acts for 3 s.", type: "calculation", answer: "30 Ns", solution: "Impulse = 10 N × 3 s = 30 Ns.", topic: "Momentum" },
+            { id: 28, text: "State the principle of conservation of momentum.", type: "short", answer: "Total momentum before a collision equals total momentum after, if no external forces act.", solution: "In a closed system, momentum (m v) is conserved, e.g., in collisions or explosions.", topic: "Momentum" },
+            { id: 29, text: "A 1 kg ball at 4 m/s collides with a stationary 2 kg ball and sticks. Calculate their combined velocity.", type: "calculation", answer: "1.33 m/s", solution: "Total momentum = 1 × 4 = 4 kg·m/s. Combined mass = 3 kg. Velocity = 4 / 3 ≈ 1.33 m/s.", topic: "Momentum" },
+            { id: 30, text: "List three forms in which energy can be stored.", type: "short", answer: "Kinetic, gravitational potential, chemical.", solution: "Energy forms include kinetic (motion), gravitational potential (height), and chemical (stored in bonds).", topic: "Energy" },
+            { id: 31, text: "How is energy transferred from a battery to a lamp?", type: "short", answer: "By electrical work done as current flows through the lamp.", solution: "Battery provides electrical energy; current transfers it to the lamp, where it becomes light and heat.", topic: "Energy" },
+            { id: 32, text: "State the principle of conservation of energy.", type: "short", answer: "Energy cannot be created or destroyed, only transferred or transformed.", solution: "Total energy remains constant; it changes forms, e.g., potential to kinetic in a falling object.", topic: "Energy" },
+            { id: 33, text: "Calculate the kinetic energy of a 3 kg object at 6 m/s.", type: "calculation", answer: "54 J", solution: "E_k = ½ × 3 × 6² = ½ × 3 × 36 = 54 J.", topic: "Energy" },
+            { id: 34, text: "A 5 kg object is lifted 2 m. Calculate the change in gravitational potential energy (g = 10 m/s²).", type: "calculation", answer: "100 J", solution: "ΔE_g = 5 × 10 × 2 = 100 J.", topic: "Energy" },
+            { id: 35, text: "Define mechanical work and write its equation.", type: "short", answer: "Work is force × distance moved; equation: W = F d.", solution: "Work is energy transferred by a force over a distance, measured in joules (J).", topic: "Work" },
+            { id: 36, text: "Calculate the work done by a 50 N force moving an object 4 m.", type: "calculation", answer: "200 J", solution: "W = 50 N × 4 m = 200 J.", topic: "Work" },
+            { id: 37, text: "Name two renewable energy resources.", type: "short", answer: "Solar and wind energy.", solution: "Renewable resources like solar (sunlight) and wind (air movement) are sustainable and replenish naturally.", topic: "Energy Resources" },
+            { id: 38, text: "What is the main source of Earth’s energy resources, excluding geothermal, nuclear, and tidal?", type: "short", answer: "The Sun.", solution: "The Sun drives most energy resources, e.g., solar, wind (via weather), and fossil fuels (via photosynthesis).", topic: "Energy Resources" },
+            { id: 39, text: "Define power and write its equation.", type: "short", answer: "Power is work done per unit time; equation: P = W / t.", solution: "Power measures the rate of energy transfer, in watts (W), where 1 W = 1 J/s.", topic: "Power" },
+            { id: 40, text: "A machine does 2000 J of work in 10 s. Calculate its power.", type: "calculation", answer: "200 W", solution: "P = 2000 J / 10 s = 200 W.", topic: "Power" },
+            { id: 41, text: "Describe the particle arrangement in solids.", type: "short", answer: "Particles are closely packed, vibrating in fixed positions.", solution: "In solids, particles are tightly bound in a regular lattice, allowing only small vibrations.", topic: "Particle Model" },
+            { id: 42, text: "How does particle motion in a gas relate to its pressure?", type: "short", answer: "Faster particle motion increases collisions with container walls, increasing pressure.", solution: "Gas particles collide with container walls; more frequent or energetic collisions raise pressure.", topic: "Particle Model" },
+            { id: 43, text: "What is absolute zero?", type: "short", answer: "The temperature (-273°C) where particles have minimum kinetic energy.", solution: "At -273°C (0 K), particles theoretically stop moving, having minimal kinetic energy.", topic: "Particle Model" },
+            { id: 44, text: "What is Brownian motion?", type: "short", answer: "Random motion of particles in a suspension due to collisions with gas/liquid molecules.", solution: "E.g., pollen grains in water move randomly due to collisions with water molecules, supporting the kinetic model.", topic: "Particle Model" },
+            { id: 45, text: "How do forces between particles affect the properties of solids?", type: "short", answer: "Strong forces hold particles tightly, making solids rigid.", solution: "Strong intermolecular forces in solids keep particles in fixed positions, giving high rigidity and shape.", topic: "Particle Model" },
+            { id: 46, text: "How does increasing temperature affect the pressure of a fixed mass of gas at constant volume?", type: "short", answer: "Pressure increases due to faster particle collisions.", solution: "Higher temperature increases particle kinetic energy, causing more frequent and forceful collisions.", topic: "Gases" },
+            { id: 47, text: "Convert 25°C to Kelvin.", type: "calculation", answer: "298 K", solution: "T = 25 + 273 = 298 K.", topic: "Gases" },
+            { id: 48, text: "How does a change in volume at constant temperature affect gas pressure?", type: "short", answer: "Decreasing volume increases pressure due to more frequent particle collisions.", solution: "Smaller volume means particles collide more often with walls, increasing pressure (Boyle’s law).", topic: "Gases" },
+            { id: 49, text: "Describe thermal expansion of solids.", type: "short", answer: "Solids expand slightly when heated due to increased particle vibration.", solution: "Heating increases particle vibration, slightly increasing the distance between particles.", topic: "Thermal Expansion" },
+            { id: 50, text: "Give an example of a thermal expansion application.", type: "short", answer: "Gaps in railway tracks to allow expansion in heat.", solution: "Railway tracks have gaps to prevent buckling when they expand in hot weather.", topic: "Thermal Expansion" },
+            { id: 51, text: "Why does a temperature rise increase an object’s internal energy?", type: "short", answer: "It increases the kinetic energy of particles.", solution: "Higher temperature means particles move or vibrate faster, increasing kinetic and potential energy.", topic: "Specific Heat Capacity" },
+            { id: 52, text: "Describe melting in terms of energy.", type: "short", answer: "Energy input breaks bonds without changing temperature.", solution: "During melting, energy overcomes intermolecular forces to change state from solid to liquid at constant temperature.", topic: "Melting and Boiling" },
+            { id: 53, text: "What happens to particles during condensation?", type: "short", answer: "Particles lose energy and come closer, forming a liquid.", solution: "Gas particles lose kinetic energy, allowing intermolecular forces to pull them into a liquid state.", topic: "Melting and Boiling" },
+            { id: 54, text: "Why does evaporation cause cooling?", type: "short", answer: "Energetic particles escape, leaving the liquid with less energy.", solution: "High-energy particles leave the liquid’s surface, reducing the average kinetic energy and thus temperature.", topic: "Melting and Boiling" },
+            { id: 55, text: "How does particle motion change as a solid’s temperature increases?", type: "short", answer: "Particles vibrate more, increasing kinetic energy.", solution: "Heating increases particle vibration amplitude, raising kinetic energy until melting occurs.", topic: "Melting and Boiling" },
+            { id: 56, text: "Describe an experiment to compare good and bad thermal conductors.", type: "short", answer: "Heat rods of different materials; measure temperature change at the other end.", solution: "Fix rods (e.g., copper, glass) to a heat source. Use a thermometer at the other end; copper heats faster (good conductor).", topic: "Conduction" },
+            { id: 57, text: "How does convection transfer energy in liquids?", type: "short", answer: "Heated particles rise, cooler ones sink, creating a current.", solution: "Heated liquid becomes less dense, rises, and cooler liquid sinks, forming a convection current.", topic: "Convection" },
+            { id: 58, text: "Describe an experiment to show convection in a liquid.", type: "short", answer: "Heat water with dye; observe dye rising and circulating.", solution: "Heat water in a beaker with dye at the bottom; dye rises with warm water and circulates.", topic: "Convection" },
+            { id: 59, text: "What is thermal radiation?", type: "short", answer: "Infrared radiation emitted by objects; doesn’t require a medium.", solution: "All objects emit infrared radiation, which transfers energy through space without particles.", topic: "Radiation" },
+            { id: 60, text: "How does surface colour affect infrared absorption?", type: "short", answer: "Black surfaces absorb more infrared than white surfaces.", solution: "Black surfaces absorb more radiation, converting it to heat; white surfaces reflect more.", topic: "Radiation" },
+            { id: 61, text: "Describe an experiment to compare infrared emitters.", type: "short", answer: "Compare heat emitted by black and shiny surfaces using a thermometer.", solution: "Heat black and shiny surfaces; measure temperature rise in a nearby object. Black emits more radiation.", topic: "Radiation" },
+            { id: 62, text: "How is conduction used to heat a kitchen pan?", type: "short", answer: "Heat transfers from the stove to the pan’s particles.", solution: "Heat from the stove causes pan particles to vibrate, transferring energy through the metal.", topic: "Thermal Energy Transfer" },
+            { id: 63, text: "How does convection heat a room?", type: "short", answer: "Warm air rises, circulates, and transfers heat to cooler areas.", solution: "A heater warms air, which rises and circulates, distributing heat throughout the room.", topic: "Thermal Energy Transfer" },
+            { id: 64, text: "Explain the role of radiation in a fire burning wood.", type: "short", answer: "Infrared radiation transfers heat to nearby objects.", solution: "Fire emits infrared radiation, heating surrounding objects without direct contact.", topic: "Thermal Energy Transfer" },
+            { id: 65, text: "How do waves transfer energy?", type: "short", answer: "Waves transfer energy without transferring matter.", solution: "Waves (e.g., water waves) carry energy through oscillations, not by moving particles permanently.", topic: "Waves" },
+            { id: 66, text: "Write the equation for wave speed.", type: "short", answer: "v = f λ", solution: "Wave speed (v) = frequency (f) × wavelength (λ), in m/s.", topic: "Waves" },
+            { id: 67, text: "A wave has frequency 2 Hz and wavelength 3 m. Calculate its speed.", type: "calculation", answer: "6 m/s", solution: "v = f × λ = 2 × 3 = 6 m/s.", topic: "Waves" },
+            { id: 68, text: "What is the difference between transverse and longitudinal waves?", type: "short", answer: "Transverse: vibration perpendicular to propagation (e.g., light); longitudinal: parallel (e.g., sound).", solution: "Transverse waves oscillate perpendicular to direction (e.g., light waves); longitudinal waves oscillate along the direction (e.g., sound).", topic: "Waves" },
+            { id: 69, text: "How can a ripple tank demonstrate reflection?", type: "short", answer: "A wave hits a barrier and bounces back, showing reflection.", solution: "In a ripple tank, waves striking a straight barrier reflect at equal angles, showing the law of reflection.", topic: "Waves" },
+            { id: 70, text: "Define angle of incidence.", type: "short", answer: "Angle between the incoming ray and the normal.", solution: "The angle of incidence is measured from the incoming light ray to the line perpendicular to the surface (normal).", topic: "Light" },
+            { id: 71, text: "Describe an experiment to show light refraction.", type: "short", answer: "Shine light through a glass block; measure angles of incidence and refraction.", solution: "Use a ray box to direct light into a glass block. Measure the angle of incidence and refraction relative to the normal.", topic: "Light" },
+            { id: 72, text: "List the electromagnetic spectrum regions in order of increasing frequency.", type: "short", answer: "Radio, microwaves, infrared, visible, ultraviolet, X-rays, gamma rays.", solution: "The spectrum ranges from low-frequency radio waves to high-frequency gamma rays.", topic: "Electromagnetic Spectrum" },
+            { id: 73, text: "What is the speed of electromagnetic waves in a vacuum?", type: "short", answer: "3 × 10^8 m/s.", solution: "All electromagnetic waves travel at the speed of light, 3 × 10^8 m/s, in a vacuum.", topic: "Electromagnetic Spectrum" },
+            { id: 74, text: "What is a use of radio waves?", type: "short", answer: "Radio and television transmissions.", solution: "Radio waves carry signals for broadcasting radio and TV programs.", topic: "Electromagnetic Spectrum" },
+            { id: 75, text: "Why are microwaves used for satellite phones?", type: "short", answer: "They penetrate walls and require short aerials.", solution: "Microwaves have short wavelengths, allowing small antennas and penetration through obstacles.", topic: "Electromagnetic Spectrum" },
+            { id: 76, text: "How is sound produced?", type: "short", answer: "By vibrating sources, like a speaker cone.", solution: "Vibrations (e.g., in a speaker) cause air particles to vibrate, creating sound waves.", topic: "Sound" },
+            { id: 77, text: "What is the audible frequency range for humans?", type: "short", answer: "20 Hz to 20,000 Hz.", solution: "Human ears detect sound waves with frequencies between 20 Hz and 20 kHz.", topic: "Sound" },
+            { id: 78, text: "Describe a method to measure the speed of sound in air.", type: "short", answer: "Measure time for sound to travel a known distance (e.g., using two microphones).", solution: "Place two microphones a known distance apart; measure time for a sound to travel between them.", topic: "Sound" },
+            { id: 79, text: "How does amplitude affect sound loudness?", type: "short", answer: "Higher amplitude increases loudness.", solution: "Greater amplitude means larger particle vibrations, producing louder sound.", topic: "Sound" },
+            { id: 80, text: "Define ultrasound and give an application.", type: "short", answer: "Sound above 20 kHz; e.g., medical scanning.", solution: "Ultrasound is high-frequency sound used in imaging, e.g., fetal scans in medicine.", topic: "Sound" },
+            { id: 81, text: "Explain compression in sound waves.", type: "short", answer: "Regions where particles are close together.", solution: "In longitudinal sound waves, compressions are areas of high pressure where particles are densely packed.", topic: "Sound" },
+            { id: 82, text: "What is the force between a north and south pole?", type: "short", answer: "Attraction.", solution: "Unlike poles (north and south) attract due to magnetic field interactions.", topic: "Magnetism" },
+            { id: 83, text: "What is induced magnetism?", type: "short", answer: "Magnetism caused in a material by a nearby magnet; e.g., iron nail near a magnet.", solution: "A magnetic material becomes temporarily magnetized when near a magnet due to alignment of its domains.", topic: "Magnetism" },
+            { id: 84, text: "Draw the magnetic field lines around a bar magnet.", type: "short", answer: "Lines from north to south pole, curving around the magnet.", solution: "Field lines exit the north pole, curve around, and enter the south pole, showing field direction.", topic: "Magnetism" },
+            { id: 85, text: "How do you use iron filings to plot magnetic field lines?", type: "short", answer: "Sprinkle filings around a magnet; they align along field lines.", solution: "Place a magnet under paper, sprinkle iron filings, and tap gently; filings align with the magnetic field.", topic: "Magnetism" },
+            { id: 86, text: "How is magnetic field strength shown by field lines?", type: "short", answer: "Closer lines indicate stronger field.", solution: "Tighter spacing of field lines shows higher magnetic field strength, e.g., near magnet poles.", topic: "Magnetism" },
+            { id: 87, text: "Do like charges attract or repel?", type: "short", answer: "Repel.", solution: "Like charges (e.g., positive-positive) repel due to electrostatic forces.", topic: "Electric Charge" },
+            { id: 88, text: "Describe an experiment to produce electrostatic charges.", type: "short", answer: "Rub a plastic rod with cloth to transfer electrons.", solution: "Rub a plastic rod with a dry cloth; electrons transfer, charging the rod negatively and cloth positively.", topic: "Electric Charge" },
+            { id: 89, text: "What is the unit of electric charge?", type: "short", answer: "Coulomb.", solution: "Electric charge is measured in coulombs (C), the SI unit.", topic: "Electric Charge" },
+            { id: 90, text: "Define e.m.f. and write its equation.", type: "short", answer: "Electromotive force (e.m.f.) is the electrical work done by a source in moving a unit charge around a complete circuit; E = W / Q.", solution: "Electromotive force (e.m.f.) is the electrical work done by a source (e.g., a battery) in moving a unit charge through a complete circuit, measured in volts (V).", topic: "Electrical Quantities" },
+            { id: 91, text: "Draw a circuit with a cell, lamp, and switch.", type: "short", answer: "Series circuit with cell, lamp, and switch in a closed loop.", solution: "Connect a cell, lamp, and switch in series to form a complete circuit.", topic: "Electric Circuits" },
+            { id: 92, text: "How does current behave in a series circuit?", type: "short", answer: "Current is the same at every point.", solution: "In a series circuit, the same current flows through all components.", topic: "Electric Circuits" },
+            { id: 93, text: "Calculate the combined resistance of two 10 Ω resistors in series.", type: "calculation", answer: "20 Ω", solution: "R_total = 10 + 10 = 20 Ω.", topic: "Electric Circuits" },
+            { id: 94, text: "Why is parallel resistance less than individual resistors?", type: "short", answer: "Current has multiple paths, reducing total resistance.", solution: "In parallel, current splits across paths, lowering effective resistance (1/R_total = 1/R₁ + 1/R₂).", topic: "Electric Circuits" },
+            { id: 95, text: "Describe an experiment to demonstrate electromagnetic induction.", type: "short", answer: "Move a magnet in/out of a coil connected to a galvanometer.", solution: "Insert/remove a magnet from a coil; the galvanometer shows an induced current.", topic: "Electromagnetic Effects" },
+            { id: 96, text: "What increases the turning effect in a d.c. motor?", type: "short", answer: "More turns, higher current, stronger magnetic field.", solution: "Increasing coil turns, current, or magnetic field strength enhances the motor’s rotational force.", topic: "Electromagnetic Effects" },
+            { id: 97, text: "Describe a simple transformer’s construction.", type: "short", answer: "Primary and secondary coils wound on a soft-iron core.", solution: "A transformer has two coils on a soft-iron core to enhance magnetic field transfer.", topic: "Electromagnetic Effects" },
+            { id: 98, text: "What is a step-up transformer?", type: "short", answer: "Increases voltage from primary to secondary coil.", solution: "A step-up transformer has more secondary coil turns, increasing output voltage.", topic: "Electromagnetic Effects" },
+            { id: 99, text: "Describe the structure of an atom.", type: "short", answer: "Positively charged nucleus with protons and neutrons, surrounded by negative electrons.", solution: "The nucleus contains protons (+) and neutrons (neutral); electrons (-) orbit in shells.", topic: "Nuclear Physics" },
+            { id: 100, text: "Define half-life.", type: "short", answer: "Time for half the nuclei in a sample to decay.", solution: "Half-life is the time taken for a radioactive sample’s activity to reduce by half.", topic: "Radioactivity" },
+            { id: 101, text: "How does the Earth’s rotation explain day and night?", type: "short", answer: "Earth rotates on its axis every 24 hours, causing the Sun to appear to move across the sky.", solution: "Earth’s 24-hour rotation causes one side to face the Sun (day) and the other to be in shadow (night).", topic: "Space Physics" },
+            { id: 102, text: "What causes the seasons?", type: "short", answer: "Earth’s orbit around the Sun in 365 days and its tilted axis.", solution: "The 23.5° tilt of Earth’s axis causes varying sunlight angles during its 365-day orbit.", topic: "Space Physics" },
+            { id: 103, text: "Define average orbital speed.", type: "short", answer: "v = 2πr / T, where r is the orbit radius and T is the orbital period.", solution: "Average orbital speed is the circumference of the orbit (2πr) divided by the period (T).", topic: "Space Physics" },
+            { id: 104, text: "Describe the Solar System’s components.", type: "short", answer: "Sun, eight planets, moons, dwarf planets, asteroids, comets.", solution: "The Solar System includes the Sun, eight planets (e.g., Earth, Jupiter), their moons, dwarf planets (e.g., Pluto), asteroids, and comets.", topic: "Space Physics" },
+            { id: 105, text: "What are the four planets nearest the Sun like?", type: "short", answer: "Rocky and smaller compared to gaseous outer planets.", solution: "Mercury, Venus, Earth, and Mars are terrestrial, with solid surfaces, unlike gas giants.", topic: "Space Physics" },
+            { id: 106, text: "How does the Sun’s mass affect planetary orbits?", type: "short", answer: "Its large mass creates a gravitational force that keeps planets in orbit.", solution: "The Sun’s gravity pulls planets, maintaining their elliptical orbits.", topic: "Space Physics" },
+            { id: 107, text: "How does gravitational field strength vary with distance from a planet?", type: "short", answer: "It decreases as distance from the planet increases.", solution: "Gravitational field strength follows an inverse-square law, decreasing with distance squared.", topic: "Space Physics" },
+            { id: 108, text: "Calculate the time for light to travel from the Sun to Earth (distance = 1.5 × 10^8 km).", type: "calculation", answer: "500 s", solution: "Time = distance / speed = 1.5 × 10^11 m / 3 × 10^8 m/s = 500 s (or ~8.3 min).", topic: "Space Physics" },
+            { id: 109, text: "Why do planets in elliptical orbits travel faster closer to the Sun?", type: "short", answer: "Conservation of energy: closer to the Sun, potential energy decreases, kinetic energy increases.", solution: "In elliptical orbits, total energy is constant; near the Sun, lower potential energy converts to higher kinetic energy.", topic: "Space Physics" },
+            { id: 110, text: "What powers the Sun?", type: "short", answer: "Nuclear fusion of hydrogen into helium.", solution: "The Sun’s energy comes from fusing hydrogen nuclei into helium, releasing energy.", topic: "Space Physics" },
+            { id: 111, text: "What is a light-year?", type: "short", answer: "Distance light travels in one year, 9.5 × 10^15 m.", solution: "A light-year is the distance light travels in one year at 3 × 10^8 m/s.", topic: "Space Physics" },
+            { id: 112, text: "Describe the life cycle of a star like the Sun.", type: "short", answer: "Forms from a cloud, becomes a main-sequence star, expands to a red giant, forms a planetary nebula, ends as a white dwarf.", solution: "Stars form from gas clouds, shine as main-sequence stars, expand into red giants, shed outer layers, and cool as white dwarfs.", topic: "Space Physics" },
+            { id: 113, text: "What is redshift?", type: "short", answer: "Increase in observed wavelength of light from receding stars or galaxies.", solution: "Redshift occurs when light from moving-away objects stretches, shifting to longer wavelengths.", topic: "Space Physics" },
+            { id: 114, text: "How does redshift support the Big Bang Theory?", type: "short", answer: "It shows galaxies are moving apart, indicating an expanding Universe.", solution: "Redshift of distant galaxies suggests they are receding, supporting Universe expansion from a single point.", topic: "Space Physics" },
+            { id: 115, text: "What is cosmic microwave background radiation (CMBR)?", type: "short", answer: "Microwave radiation from shortly after the Big Bang, observed everywhere.", solution: "CMBR is remnant radiation from the Big Bang, uniformly detected across the sky.", topic: "Space Physics" },
+            { id: 116, text: "What is the Hubble constant?", type: "short", answer: "Ratio of a galaxy’s recession speed to its distance, approximately 2.2 × 10^-18 s^-1.", solution: "The Hubble constant measures Universe expansion rate, relating galaxy speed to distance.", topic: "Space Physics" }
+        ].slice(0, 100); // Ensure exactly 100 questions
+
+        // Shuffle function
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // Initialize quiz
+        let shuffledQuestions = shuffle([...questions]);
+        let answers = {};
+        let submittedQuestions = new Set();
+        let currentQuestionIndex = 0;
+        let timeLeft = 30 * 60; // 30 minutes in seconds
+        let timerInterval;
+
+        // DOM elements
+        const homepage = document.getElementById('homepage');
+        const quizPage = document.getElementById('quiz-page');
+        const resultsPage = document.getElementById('results-page');
+        const startBtn = document.getElementById('start-btn');
+        const prevBtn = document.getElementById('prev-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const submitQuizBtn = document.getElementById('submit-quiz-btn');
+        const restartBtn = document.getElementById('restart-btn');
+        const studentInfo = document.getElementById('student-info');
+        const questionCounter = document.getElementById('question-counter');
+        const questionDiv = document.getElementById('question');
+        const timerDiv = document.getElementById('timer');
+        const resultsInfo = document.getElementById('results-info');
+        const resultsDetails = document.getElementById('results-details');
+
+        // Start quiz
+        startBtn.addEventListener('click', () => {
+            const name = document.getElementById('student-name').value.trim();
+            const className = document.getElementById('student-class').value.trim();
+            if (!name || !className) {
+                alert('Please enter your name and class.');
+                return;
+            }
+            homepage.classList.add('hidden');
+            quizPage.classList.remove('hidden');
+            studentInfo.textContent = `Name: ${name}, Class: ${className}`;
+            renderQuestion();
+            startTimer();
+        });
+
+        // Render current question
+        function renderQuestion() {
+            questionDiv.innerHTML = '';
+            const q = shuffledQuestions[currentQuestionIndex];
+            questionCounter.textContent = `Question ${currentQuestionIndex + 1} of ${shuffledQuestions.length}`;
+            
+            const questionElement = document.createElement('div');
+            questionElement.className = 'question';
+            questionElement.innerHTML = `<p class="font-bold">${currentQuestionIndex + 1}. ${q.text} (${q.topic})</p>`;
+            
+            // Answer input
+            const inputContainer = document.createElement('div');
+            const answerDetails = document.createElement('div');
+            answerDetails.className = 'answer-details hidden';
+            answerDetails.id = `answer-details-${q.id}`;
+            const submitAnswerBtn = document.createElement('button');
+            submitAnswerBtn.id = 'submit-answer-btn';
+            submitAnswerBtn.textContent = 'Submit Answer';
+            submitAnswerBtn.disabled = !answers[q.id];
+
+            if (q.type === 'multiple') {
+                q.options.forEach(option => {
+                    const optionDiv = document.createElement('div');
+                    optionDiv.className = `option ${answers[q.id] === option ? 'selected' : ''} ${submittedQuestions.has(q.id) ? 'disabled' : ''}`;
+                    optionDiv.textContent = option;
+                    if (!submittedQuestions.has(q.id)) {
+                        optionDiv.addEventListener('click', () => {
+                            questionElement.querySelectorAll('.option').forEach(opt => opt.classList.remove('selected'));
+                            optionDiv.classList.add('selected');
+                            answers[q.id] = option;
+                            submitAnswerBtn.disabled = false;
+                        });
+                    }
+                    inputContainer.appendChild(optionDiv);
+                });
+            } else {
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'p-2 rounded w-full';
+                input.placeholder = 'Enter your answer';
+                input.value = answers[q.id] || '';
+                input.disabled = submittedQuestions.has(q.id);
+                input.addEventListener('input', (e) => {
+                    answers[q.id] = e.target.value.trim();
+                    submitAnswerBtn.disabled = !e.target.value.trim();
+                });
+                inputContainer.appendChild(input);
+            }
+
+            if (!submittedQuestions.has(q.id)) {
+                submitAnswerBtn.addEventListener('click', () => {
+                    submittedQuestions.add(q.id);
+                    showAnswer(q, answers[q.id], answerDetails);
+                    submitAnswerBtn.disabled = true;
+                    if (q.type === 'multiple') {
+                        questionElement.querySelectorAll('.option').forEach(opt => opt.classList.add('disabled'));
+                    } else {
+                        questionElement.querySelector('input').disabled = true;
+                    }
+                });
+                inputContainer.appendChild(submitAnswerBtn);
+            }
+
+            questionElement.appendChild(inputContainer);
+            questionElement.appendChild(answerDetails);
+            questionDiv.appendChild(questionElement);
+
+            // Show answer if already submitted
+            if (submittedQuestions.has(q.id)) {
+                showAnswer(q, answers[q.id], answerDetails);
+                submitAnswerBtn.disabled = true;
+                if (q.type === 'multiple') {
+                    questionElement.querySelectorAll('.option').forEach(opt => opt.classList.add('disabled'));
+                } else {
+                    questionElement.querySelector('input').disabled = true;
+                }
+            }
+
+            // Update navigation buttons
+            prevBtn.disabled = currentQuestionIndex === 0;
+            nextBtn.classList.toggle('hidden', currentQuestionIndex === shuffledQuestions.length - 1);
+            submitQuizBtn.classList.toggle('hidden', currentQuestionIndex !== shuffledQuestions.length - 1);
+        }
+
+        // Show answer and explanation
+        function showAnswer(q, userAnswer, answerDetails) {
+            const isCorrect = q.type === 'multiple' ? userAnswer === q.answer : userAnswer.toLowerCase().includes(q.answer.toLowerCase());
+            answerDetails.className = `answer-details ${isCorrect ? 'correct' : 'incorrect'}`;
+            answerDetails.innerHTML = `
+                <p><strong>Your Answer:</strong> ${userAnswer || 'Not answered'}</p>
+                <p><strong>Correct Answer:</strong> ${q.answer}</p>
+                <p><strong>Explanation:</strong> ${q.solution}</p>
+            `;
+            answerDetails.classList.remove('hidden');
+        }
+
+        // Navigation
+        prevBtn.addEventListener('click', () => {
+            if (currentQuestionIndex > 0) {
+                currentQuestionIndex--;
+                renderQuestion();
+            }
+        });
+
+        nextBtn.addEventListener('click', () => {
+            if (currentQuestionIndex < shuffledQuestions.length - 1) {
+                currentQuestionIndex++;
+                renderQuestion();
+            }
+        });
+
+        // Timer
+        function startTimer() {
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                const minutes = Math.floor(timeLeft / 60);
+                const seconds = timeLeft % 60;
+                timerDiv.textContent = `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    submitQuiz();
+                }
+            }, 1000);
+        }
+
+        // Submit quiz and show results
+        submitQuizBtn.addEventListener('click', submitQuiz);
+        function submitQuiz() {
+            clearInterval(timerInterval);
+            quizPage.classList.add('hidden');
+            resultsPage.classList.remove('hidden');
+            const name = document.getElementById('student-name').value.trim();
+            const className = document.getElementById('student-class').value.trim();
+            resultsInfo.textContent = `Name: ${name}, Class: ${className}`;
+            resultsDetails.innerHTML = '<h3 class="text-xl font-bold mb-2">Quiz Summary</h3>';
+
+            shuffledQuestions.forEach((q, index) => {
+                const isCorrect = q.type === 'multiple' ? answers[q.id] === q.answer : answers[q.id]?.toLowerCase().includes(q.answer.toLowerCase());
+                const answerDiv = document.createElement('div');
+                answerDiv.className = `answer-details ${isCorrect ? 'correct' : 'incorrect'}`;
+                answerDiv.innerHTML = `
+                    <p><strong>Question ${index + 1}:</strong> ${q.text} (${q.topic})</p>
+                    <p><strong>Your Answer:</strong> ${answers[q.id] || 'Not answered'}</p>
+                    <p><strong>Correct Answer:</strong> ${q.answer}</p>
+                    <p><strong>Explanation:</strong> ${q.solution}</p>
+                `;
+                resultsDetails.appendChild(answerDiv);
+            });
+        }
+
+        // Restart quiz
+        restartBtn.addEventListener('click', () => {
+            shuffledQuestions = shuffle([...questions]);
+            answers = {};
+            submittedQuestions.clear();
+            currentQuestionIndex = 0;
+            timeLeft = 30 * 60;
+            resultsPage.classList.add('hidden');
+            homepage.classList.remove('hidden');
+            document.getElementById('student-name').value = '';
+            document.getElementById('student-class').value = '';
+        });
+    </script>
+</body>
+</html>
